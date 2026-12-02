@@ -144,6 +144,8 @@
     .bar-p { background: var(--female); height: 100%; }
     .bar-val { font-size: 13px; color: var(--muted); text-align: right; white-space: nowrap; }
     .bar-val strong { color: var(--ink); }
+    .bar-sep { margin-top: 4px; padding-top: 12px; border-top: 1px dashed var(--line-2); font-size: 12px; color: var(--muted); }
+    .tag-lansia { color: #5B21B6; background: #F1EAFE; font-weight: 700; margin-left: 4px; }
     .stat-line { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background: var(--soft); }
     .stat-line .dot { width: 10px; height: 10px; border-radius: 999px; }
     .stat-line span:nth-child(2) { font-size: 14px; font-weight: 600; flex: 1; }
@@ -733,7 +735,7 @@
         <section class="card" aria-labelledby="cfg-title">
           <div class="section-head"><h2 id="cfg-title">Pengaturan Kategori Usia</h2></div>
           <div class="settings">
-            <p class="lead">Kategori dihitung otomatis dari <strong>tahun lahir</strong> dan <strong>status nikah</strong>, dengan urutan: (1) umur yang masuk kategori bertanda <strong>Lansia</strong> selalu masuk Lansia, apa pun status nikahnya; (2) yang <strong>menikah</strong> masuk kategori menikah di bawah, sedangkan <strong>Duda/Janda</strong> dihitung di kolom tersendiri; (3) yang <strong>belum menikah</strong> dicocokkan ke rentang umur di tabel ini. Rentang harus bersambung mulai umur 0, dan kategori terakhir dibiarkan tanpa batas atas.</p>
+            <p class="lead">Kategori dihitung otomatis dari <strong>tahun lahir</strong> dan <strong>status nikah</strong>, dengan urutan: (1) yang <strong>menikah</strong> masuk kategori menikah di bawah, berapa pun umurnya, sedangkan <strong>Duda/Janda</strong> dihitung di kolom tersendiri; (2) yang <strong>belum menikah</strong> dicocokkan ke rentang umur di tabel ini. Rentang harus bersambung mulai umur 0, dan kategori terakhir dibiarkan tanpa batas atas.</p>
             <div class="cfg-scroll">
               <table class="cfg-table">
                 <thead><tr><th scope="col">Nama kategori</th><th scope="col">Umur dari</th><th scope="col">Umur sampai</th><th scope="col" class="c">Lansia</th><th scope="col"><span class="sr-only">Hapus baris</span></th></tr></thead>
@@ -745,7 +747,7 @@
               <label for="cfg-menikah">Nama kategori untuk yang sudah menikah</label>
               <input id="cfg-menikah" class="input" type="text" maxlength="40" oninput="renderCfgPreview()">
             </div>
-            <div class="note-box">Kategori bertanda <strong>Lansia</strong> berlaku untuk <strong>semua status nikah</strong>: menikah, duda, janda, maupun belum menikah. Duda/Janda yang sudah lansia dihitung di baris Lansia, tidak di kolom Duda/Janda, supaya tiap jiwa dihitung sekali. Umur awalnya juga dipakai untuk kartu dashboard, misalnya Lansia mulai 57 th → kartu “Lansia ≥ 57 th”.</div>
+            <div class="note-box">Kategori bertanda <strong>Lansia</strong> adalah <strong>penanda umur</strong>: baris Lansia di Komposisi dan kartu “Lansia ≥ 57 th” menghitung semua jamaah yang umurnya sudah masuk Lansia, apa pun status nikahnya. Lansia yang menikah tetap terhitung di kategori menikah (wajib sambung) dan juga muncul di baris Lansia; di daftar jamaah diberi tag “Lansia”.</div>
             <div>
               <div class="field-label" style="margin-bottom: 8px">Pratinjau aturan</div>
               <div class="cfg-preview" id="cfg-preview"></div>
@@ -1037,6 +1039,8 @@
 
     // ================= KATEGORI =================
     function getCfg() { return appData.kategoriConfig || DEFAULT_CFG; }
+    function lansiaNama() { return (appData.rekap && appData.rekap.lansiaKategori) || (getCfg().kategori.find(x => x.lansia) || {}).nama || 'Lansia'; }
+    function isLansia(j) { return j.umur !== null && j.umur !== undefined && j.umur >= lansiaMin(); }
     function lansiaMin(cfg) { const k = (cfg || getCfg()).kategori.find(x => x.lansia); return k ? k.min : 57; }
     function kategoriOrder() { return (appData.rekap && appData.rekap.kategoriOrder) || getCfg().kategori.map(k => k.nama).concat([getCfg().labelMenikah]); }
 
@@ -1046,8 +1050,8 @@
       cfg = cfg || getCfg();
       const s = (statusNikah || '').toUpperCase();
       const umur = tahunLahir ? new Date().getFullYear() - tahunLahir : null;
-      const lansia = cfg.kategori.find(x => x.lansia);
-      if (lansia && umur !== null && umur >= lansia.min && (lansia.max === null || umur <= lansia.max)) return lansia.nama;
+      // Status nikah didahulukan: yang (pernah) menikah tetap kategori menikah berapa pun umurnya.
+      // Lansia dihitung terpisah dari umur (lihat isLansia / rekap.lansiaDetail).
       if (s === 'MENIKAH' || s === 'DUDA' || s === 'JANDA') return cfg.labelMenikah;
       if (umur === null) return 'Tanpa Tahun Lahir';
       const k = cfg.kategori.find(x => umur >= x.min && (x.max === null || umur <= x.max));
@@ -1168,9 +1172,10 @@
       appData.jamaah.forEach(j => { if (j.hubungan_keluarga === 'A' && j.is_aktif === 'N') inactiveKK[j.id_keluarga] = true; });
       const detail = {};
       order.forEach(k => { detail[k] = { L: 0, P: 0 }; });
-      const lansiaNama = (cfg.kategori.find(x => x.lansia) || {}).nama;
-      // Duda/Janda yang sudah Lansia dihitung di baris Lansia (tiap jiwa sekali)
-      const dudaJanda = j => (j.status_nikah === 'DUDA' || j.status_nikah === 'JANDA') && j.kategori_usia !== lansiaNama;
+      const lansiaKat = (cfg.kategori.find(x => x.lansia) || {}).nama || null;
+      // Duda/Janda (berapa pun umurnya) dihitung di kolom tersendiri
+      const dudaJanda = j => j.status_nikah === 'DUDA' || j.status_nikah === 'JANDA';
+      const lansiaAktif = active.filter(j => j.umur !== null && j.umur >= lansiaMin(cfg));
       active.forEach(j => {
         if (detail[j.kategori_usia] && (j.jenis_kelamin === 'L' || j.jenis_kelamin === 'P') && !dudaJanda(j)) detail[j.kategori_usia][j.jenis_kelamin]++;
       });
@@ -1180,7 +1185,9 @@
         perempuan: active.filter(j => j.jenis_kelamin === 'P').length,
         duda: active.filter(j => j.status_nikah === 'DUDA' && dudaJanda(j)).length,
         janda: active.filter(j => j.status_nikah === 'JANDA' && dudaJanda(j)).length,
-        lansia: active.filter(j => j.umur !== null && j.umur >= lansiaMin(cfg)).length,
+        lansia: lansiaAktif.length,
+        lansiaDetail: { L: lansiaAktif.filter(j => j.jenis_kelamin === 'L').length, P: lansiaAktif.filter(j => j.jenis_kelamin === 'P').length },
+        lansiaKategori: lansiaKat,
         batasLansia: lansiaMin(cfg),
         kkCount: appData.keluarga.filter(k => !inactiveKK[k.id_keluarga]).length,
         perluDibantu: appData.jamaah.filter(j => j.perlu_dibantu === 'Y').length,
@@ -1375,17 +1382,29 @@
       if (opts.includes(prev)) sel.value = prev;
     }
 
-    function renderKategoriBars() {
-      const r = appData.rekap || {};
-      const items = kategoriOrder().map(k => {
+    // Baris Komposisi: kategori umur (belum menikah) + kategori menikah + Duda/Janda (tiap jiwa sekali),
+    // lalu baris Lansia berdasarkan UMUR saja (tumpang-tindih, sudah termasuk di baris lain).
+    function komposisiItems(r) {
+      const lk = r.lansiaKategori || lansiaNama();
+      const items = [];
+      kategoriOrder().forEach(k => {
         const d = (r.detail && r.detail[k]) || { L: 0, P: 0 };
-        return { label: k, L: d.L, P: d.P };
+        if (k === lk) { if (d.L + d.P > 0) items.push({ label: k + ' (belum menikah)', L: d.L, P: d.P }); return; }
+        items.push({ label: k, L: d.L, P: d.P });
       });
       items.push({ label: 'Duda', L: r.duda || 0, P: 0 });
       items.push({ label: 'Janda', L: 0, P: r.janda || 0 });
+      const ld = r.lansiaDetail || { L: 0, P: 0 };
+      items.push({ label: `Lansia ≥ ${r.batasLansia || lansiaMin()} th`, L: ld.L, P: ld.P, overlay: true });
+      return items;
+    }
+    function renderKategoriBars() {
+      const r = appData.rekap || {};
+      const items = komposisiItems(r);
       const max = Math.max(1, ...items.map(i => i.L + i.P));
       $('kategori-bars').innerHTML = items.map(i => `
-        <div class="bar-row">
+        ${i.overlay ? '<div class="bar-sep">Berdasarkan umur, semua status nikah · sudah termasuk di baris atas</div>' : ''}
+        <div class="bar-row${i.overlay ? ' overlay' : ''}">
           <span class="bar-label">${esc(i.label)}</span>
           <div class="bar-track" aria-hidden="true">
             <span class="bar-l" style="width: ${i.L / max * 100}%"></span>
@@ -1460,7 +1479,7 @@
           String(j.nama_absen).toLowerCase().includes(q) || String(j.nama_kk).toLowerCase().includes(q) ||
           (qDigits.length >= 3 && String(j.no_telepon || '').replace(/\D/g, '').includes(qDigits));
         return matchesQ && chipFn(j) &&
-          (!fKategori || j.kategori_usia === fKategori) &&
+          (!fKategori || (fKategori === lansiaNama() ? isLansia(j) : j.kategori_usia === fKategori)) &&
           (!fKeberadaan || (j.status_keberadaan || 'Menetap') === fKeberadaan) &&
           (!fGender || j.jenis_kelamin === fGender);
       });
@@ -1488,7 +1507,8 @@
     function kategoriTag(j) {
       if (j.kategori_usia === 'Tanpa Tahun Lahir') return '<span class="tag tag-warn">Tanpa tahun lahir</span>';
       if (j.kategori_usia === 'Di Luar Kategori') return '<span class="tag tag-warn">Di luar kategori</span>';
-      return `<span class="tag">${esc(j.kategori_usia)}</span>`;
+      const lansiaTag = isLansia(j) && j.kategori_usia !== lansiaNama() ? '<span class="tag tag-lansia">Lansia</span>' : '';
+      return `<span class="tag">${esc(j.kategori_usia)}</span>${lansiaTag}`;
     }
     // Label wilayah: hanya tampilan. Perhitungan tetap dari kolom I (Status Keaktifan).
     function wilayahLabel(j) {

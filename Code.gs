@@ -526,7 +526,12 @@ function matchKeberadaan_(value, list) {
  * ====================================================================== */
 
 /**
- * Menentukan Kategori Usia secara dinamis.
+ * Menentukan Kategori Usia secara dinamis. Urutan:
+ *  1. Sudah (pernah) menikah -> kategori menikah ("Dewasa Menikah"), berapa pun umurnya,
+ *     karena yang menikah tetap wajib sambung. Duda/Janda dihitung di kolom tersendiri pada rekap.
+ *  2. Belum menikah -> dicocokkan ke rentang umur (termasuk rentang bertanda Lansia).
+ * "Lansia" untuk rekap & dashboard dihitung terpisah dari UMUR saja (lihat rekap.lansiaDetail),
+ * sehingga lansia yang menikah muncul di Dewasa Menikah DAN di baris Lansia.
  * @param {number} tahunLahir
  * @param {string} statusNikah
  * @param {object=} cfg konfigurasi kategori (default bila kosong)
@@ -537,18 +542,13 @@ function dapatkanKategoriUsia(tahunLahir, statusNikah, cfg) {
   var status = (statusNikah || "").toUpperCase().trim();
   var umur = tahunLahir ? new Date().getFullYear() - tahunLahir : null;
 
-  // 1. Lansia diutamakan di atas status nikah
-  var lansia = lansiaKategori_(cfg);
-  if (lansia && umur !== null && umur >= lansia.min && (lansia.max === null || umur <= lansia.max)) {
-    return lansia.nama;
-  }
-  // 2–3. Sudah (pernah) menikah
+  // 1. Sudah (pernah) menikah: status nikah didahulukan
   if (status === "MENIKAH" || status === "DUDA" || status === "JANDA") {
     return cfg.labelMenikah;
   }
   if (umur === null) return "Tanpa Tahun Lahir";
 
-  // 4. Belum menikah: rentang umur
+  // 2. Belum menikah: rentang umur
   for (var i = 0; i < cfg.kategori.length; i++) {
     var k = cfg.kategori[i];
     if (umur >= k.min && (k.max === null || umur <= k.max)) return k.nama;
@@ -620,6 +620,8 @@ function readSensus_() {
   var rekap = {
     total: 0, laki: 0, perempuan: 0, duda: 0, janda: 0,
     lansia: 0, batasLansia: batasLansia, kkCount: 0,
+    // Lansia berdasarkan umur saja (semua status nikah); tumpang-tindih dengan baris lain
+    lansiaDetail: { L: 0, P: 0 }, lansiaKategori: lansiaKat ? lansiaKat.nama : null,
     tanpaTahunLahir: 0, diLuarKategori: 0, perluDibantu: 0,
     kategoriOrder: kategoriOrder,
     detail: detail
@@ -691,13 +693,15 @@ function readSensus_() {
         if (jk === "L") rekap.laki++;
         else if (jk === "P") rekap.perempuan++;
 
-        // Tiap jiwa dihitung sekali: Duda/Janda yang sudah masuk Lansia dihitung di baris Lansia
-        var isLansiaKat = !!(lansiaKat && kategoriUsia === lansiaKat.nama);
-        var hitungDudaJanda = !isLansiaKat && (statusNikah === "DUDA" || statusNikah === "JANDA");
-        if (hitungDudaJanda && statusNikah === "DUDA") rekap.duda++;
-        else if (hitungDudaJanda && statusNikah === "JANDA") rekap.janda++;
+        // Tiap jiwa masuk satu baris status/umur: Duda/Janda (berapa pun umurnya) di kolom tersendiri
+        var hitungDudaJanda = statusNikah === "DUDA" || statusNikah === "JANDA";
+        if (statusNikah === "DUDA") rekap.duda++;
+        else if (statusNikah === "JANDA") rekap.janda++;
 
-        if (umur !== null && umur >= batasLansia) rekap.lansia++;
+        if (umur !== null && umur >= batasLansia) {
+          rekap.lansia++;
+          if (jk === "L" || jk === "P") rekap.lansiaDetail[jk]++;
+        }
         if (!tahunLahir) rekap.tanpaTahunLahir++;
         if (kategoriUsia === "Di Luar Kategori") rekap.diLuarKategori++;
 

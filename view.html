@@ -112,6 +112,9 @@
     th { font-weight: 600; font-size: 12px; color: var(--muted); padding: 10px 14px; border-bottom: 1px solid var(--line); white-space: nowrap; text-transform: uppercase; letter-spacing: .04em; text-align: left; }
     td { padding: 12px 14px; border-bottom: 1px solid #EEF2F0; font-size: 14px; white-space: nowrap; }
     tr.total td { font-weight: 800; border-bottom: 0; }
+    tr.overlay td { border-top: 1px dashed var(--line-2); border-bottom: 0; color: var(--ink-2); }
+    tr.overlay .row-note { display: block; font-size: 12px; font-weight: 500; color: var(--muted); }
+    .tag-lansia { color: #5B21B6; background: #F1EAFE; font-weight: 700; margin-left: 4px; }
     .c { text-align: center; } .r { text-align: right; }
     .prop { display: flex; align-items: center; gap: 10px; min-width: 160px; }
     .prop-track { flex: 1; height: 10px; border-radius: 999px; background: var(--track); overflow: hidden; }
@@ -580,8 +583,7 @@
       const thisYear = new Date().getFullYear();
       const kategori = (tahun, status) => {
         const u = thisYear - tahun;
-        if (u >= 57) return 'Lansia'; // Lansia diutamakan di atas status nikah
-        if (['MENIKAH', 'DUDA', 'JANDA'].includes(status)) return 'Dewasa Menikah';
+        if (['MENIKAH', 'DUDA', 'JANDA'].includes(status)) return 'Dewasa Menikah'; // status nikah didahulukan
         if (u <= 5) return 'BALITA-PAUD';
         if (u <= 12) return 'Caberawit';
         if (u <= 15) return 'Pra Remaja (SMP)';
@@ -619,6 +621,8 @@
             laki: active.filter(j => j.jenis_kelamin === 'L').length,
             perempuan: active.filter(j => j.jenis_kelamin === 'P').length,
             duda: 0, janda: 0, lansia: active.filter(j => j.umur >= 57).length, batasLansia: 57,
+            lansiaDetail: { L: active.filter(j => j.umur >= 57 && j.jenis_kelamin === 'L').length, P: active.filter(j => j.umur >= 57 && j.jenis_kelamin === 'P').length },
+            lansiaKategori: 'Lansia',
             kategoriOrder: DEFAULT_ORDER, detail: detail
           }
         };
@@ -736,6 +740,8 @@
 
     // ================= RENDER =================
     function kategoriOrder() { return (appData.rekap && appData.rekap.kategoriOrder) || DEFAULT_ORDER; }
+    function lansiaNama() { return (appData.rekap && appData.rekap.lansiaKategori) || 'Lansia'; }
+    function isLansia(j) { return j.umur !== null && j.umur !== undefined && j.umur >= ((appData.rekap && appData.rekap.batasLansia) || 57); }
 
     function renderAll() {
       renderKeberadaanFilter();
@@ -759,12 +765,19 @@
       $('mini-perempuan').textContent = fmt(r.perempuan);
       $('mini-lansia').textContent = fmt(r.lansia);
 
-      const items = kategoriOrder().map((k, i) => {
+      // Kategori umur (belum menikah) + kategori menikah + Duda/Janda: tiap jiwa sekali.
+      // Lansia berdasarkan umur ditampilkan terpisah (tumpang-tindih, tidak ikut dijumlah).
+      const lk = lansiaNama();
+      const items = [];
+      kategoriOrder().forEach((k, i) => {
         const d = (r.detail && r.detail[k]) || { L: 0, P: 0 };
-        return { label: k, color: PALETTE[i % PALETTE.length], L: d.L, P: d.P, total: d.L + d.P };
+        if (k === lk && d.L + d.P === 0) return;
+        items.push({ label: k === lk ? k + ' (belum menikah)' : k, color: PALETTE[i % PALETTE.length], L: d.L, P: d.P, total: d.L + d.P });
       });
       items.push({ label: 'Duda', color: '#94A3A0', L: r.duda || 0, P: 0, total: r.duda || 0 });
       items.push({ label: 'Janda', color: '#C9B28A', L: 0, P: r.janda || 0, total: r.janda || 0 });
+      const ld = r.lansiaDetail || { L: 0, P: 0 };
+      const lansiaRow = { label: `Lansia ≥ ${r.batasLansia || 57} th`, L: ld.L, P: ld.P, total: ld.L + ld.P };
       const total = r.total || 0;
       const maxCat = Math.max(1, ...items.map(i => i.total));
 
@@ -780,7 +793,13 @@
           <td class="c num" style="color: var(--female-ink)">${i.P}</td>
           <td class="c num" style="font-weight: 800">${i.total}</td>
           <td class="hide-m"><div class="prop"><div class="prop-track"><div class="prop-fill" style="width: ${i.total / maxCat * 100}%"></div></div><span class="num">${pct(i.total, total)}</span></div></td>
-        </tr>`).join('') + `<tr class="total"><td>Total</td><td class="c num" style="color: var(--male-ink)">${sumL}</td><td class="c num" style="color: var(--female-ink)">${sumP}</td><td class="c num">${sumL + sumP}</td><td class="hide-m"></td></tr>`;
+        </tr>`).join('') + `<tr class="total"><td>Total</td><td class="c num" style="color: var(--male-ink)">${sumL}</td><td class="c num" style="color: var(--female-ink)">${sumP}</td><td class="c num">${sumL + sumP}</td><td class="hide-m"></td></tr>`
+        + `<tr class="overlay"><td><span style="font-weight: 600">${esc(lansiaRow.label)}</span><span class="row-note">Berdasarkan umur, semua status nikah · sudah termasuk di atas</span></td>
+          <td class="c num" style="color: var(--male-ink)">${lansiaRow.L}</td>
+          <td class="c num" style="color: var(--female-ink)">${lansiaRow.P}</td>
+          <td class="c num" style="font-weight: 800">${lansiaRow.total}</td>
+          <td class="hide-m"><div class="prop"><div class="prop-track"><div class="prop-fill" style="width: ${lansiaRow.total / maxCat * 100}%"></div></div><span class="num">${pct(lansiaRow.total, total)}</span></div></td>
+        </tr>`;
 
       const sel = $('filter-kategori'), prev = sel.value;
       sel.innerHTML = '<option value="">Semua</option>' + kategoriOrder().map(k => `<option value="${esc(k)}">${esc(k)}</option>`).join('');
@@ -834,7 +853,7 @@
         .filter(chipFn)
         .filter(j => !q || String(j.nama_lengkap).toLowerCase().includes(q) || String(j.nama_absen).toLowerCase().includes(q) ||
           String(j.nama_kk).toLowerCase().includes(q) || (qDigits.length >= 3 && String(j.no_telepon || '').replace(/\D/g, '').includes(qDigits)))
-        .filter(j => (!fGender || j.jenis_kelamin === fGender) && (!fKategori || j.kategori_usia === fKategori) &&
+        .filter(j => (!fGender || j.jenis_kelamin === fGender) && (!fKategori || (fKategori === lansiaNama() ? isLansia(j) : j.kategori_usia === fKategori)) &&
           (!fKeberadaan || (j.status_keberadaan || 'Menetap') === fKeberadaan));
       if ($('group-kk').checked) {
         const kkOrder = field === 'nama_kk' && order === 'desc' ? -1 : 1;
@@ -857,7 +876,8 @@
     function kategoriTag(j) {
       if (j.kategori_usia === 'Tanpa Tahun Lahir') return '<span class="tag tag-warn">Tanpa tahun lahir</span>';
       if (j.kategori_usia === 'Di Luar Kategori') return '<span class="tag tag-warn">Di luar kategori</span>';
-      return `<span class="tag">${esc(j.kategori_usia)}</span>`;
+      const lansiaTag = isLansia(j) && j.kategori_usia !== lansiaNama() ? '<span class="tag tag-lansia">Lansia</span>' : '';
+      return `<span class="tag">${esc(j.kategori_usia)}</span>${lansiaTag}`;
     }
     // Label wilayah: hanya tampilan. Perhitungan tetap dari kolom I (Status Keaktifan).
     function wilayahLabel(j) {
