@@ -137,13 +137,20 @@
     .legend { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
     .swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
     .bars { display: flex; flex-direction: column; gap: 12px; }
-    .bar-row { display: grid; grid-template-columns: minmax(110px, 170px) minmax(0, 1fr) auto; align-items: center; gap: 14px; font-size: 14px; }
+    /* Kolom angka tetap lebarnya supaya semua bar sama panjang & angka sejajar */
+    .bar-row { display: grid; grid-template-columns: minmax(110px, 190px) minmax(0, 1fr) 52px 44px 44px; align-items: center; gap: 14px; font-size: 14px; }
+    .bar-head { font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+    .bar-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .bar-num.jml { font-weight: 800; color: var(--ink); }
+    .bar-num.l { color: var(--male-ink); }
+    .bar-num.p { color: var(--female-ink); }
+    .bar-row.zero { opacity: .5; }
+    .bar-row.total { padding-top: 10px; border-top: 2px solid var(--line-2); font-weight: 800; }
+    .bar-row.total .bar-num.l, .bar-row.total .bar-num.p { font-weight: 800; }
     .bar-row .bar-label { font-weight: 600; }
     .bar-track { height: 14px; border-radius: 999px; background: var(--track); display: flex; overflow: hidden; }
     .bar-l { background: var(--male); height: 100%; }
     .bar-p { background: var(--female); height: 100%; }
-    .bar-val { font-size: 13px; color: var(--muted); text-align: right; white-space: nowrap; }
-    .bar-val strong { color: var(--ink); }
     .bar-sep { margin-top: 4px; padding-top: 12px; border-top: 1px dashed var(--line-2); font-size: 12px; color: var(--muted); }
     .tag-lansia { color: #5B21B6; background: #F1EAFE; font-weight: 700; margin-left: 4px; }
     .stat-line { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background: var(--soft); }
@@ -420,8 +427,13 @@
       .kpi { padding: 14px; }
       .kpi-value { font-size: 26px; }
       .panel { padding: 18px; }
-      .bar-row { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; }
+      .bar-row { grid-template-columns: minmax(0, 1fr) 40px 34px 34px; gap: 6px 8px; }
       .bar-row .bar-track { grid-column: 1 / -1; grid-row: 2; height: 8px; }
+      .bar-row .bar-label { grid-column: 1; grid-row: 1; }
+      .bar-row .bar-num.jml { grid-column: 2; grid-row: 1; }
+      .bar-row .bar-num.l { grid-column: 3; grid-row: 1; }
+      .bar-row .bar-num.p { grid-column: 4; grid-row: 1; }
+      .bar-head .bar-track { display: none; }
       .section-head { padding: 14px; }
       .list-tools { padding: 12px; }
       .list-tools .search { flex: 1 1 100%; max-width: none; }
@@ -1402,16 +1414,24 @@
       const r = appData.rekap || {};
       const items = komposisiItems(r);
       const max = Math.max(1, ...items.map(i => i.L + i.P));
-      $('kategori-bars').innerHTML = items.map(i => `
-        ${i.overlay ? '<div class="bar-sep">Berdasarkan umur, semua status nikah · sudah termasuk di baris atas</div>' : ''}
-        <div class="bar-row${i.overlay ? ' overlay' : ''}">
+      const main = items.filter(i => !i.overlay), over = items.filter(i => i.overlay);
+      const tL = main.reduce((a, i) => a + i.L, 0), tP = main.reduce((a, i) => a + i.P, 0);
+      const row = (i, cls) => `
+        <div class="bar-row${cls || ''}${i.L + i.P === 0 ? ' zero' : ''}">
           <span class="bar-label">${esc(i.label)}</span>
           <div class="bar-track" aria-hidden="true">
             <span class="bar-l" style="width: ${i.L / max * 100}%"></span>
             <span class="bar-p" style="width: ${i.P / max * 100}%"></span>
           </div>
-          <span class="bar-val num"><strong>${i.L + i.P}</strong> · L ${i.L} / P ${i.P}</span>
-        </div>`).join('');
+          <span class="bar-num jml num">${i.L + i.P}</span>
+          <span class="bar-num l num">${i.L}</span>
+          <span class="bar-num p num">${i.P}</span>
+        </div>`;
+      $('kategori-bars').innerHTML =
+        `<div class="bar-row bar-head"><span>Kategori</span><span class="bar-track" style="background: none"></span><span class="bar-num">Jml</span><span class="bar-num">L</span><span class="bar-num">P</span></div>`
+        + main.map(i => row(i)).join('')
+        + `<div class="bar-row total"><span class="bar-label">Total</span><span></span><span class="bar-num jml num">${tL + tP}</span><span class="bar-num l num">${tL}</span><span class="bar-num p num">${tP}</span></div>`
+        + over.map(i => '<div class="bar-sep">Berdasarkan umur, semua status nikah · sudah termasuk di baris atas</div>' + row(i)).join('');
     }
 
     function renderKeberadaan(jamaah, aktif) {
